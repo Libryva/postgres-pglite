@@ -90,6 +90,17 @@ slock_t    *ShmemLock;			/* spinlock for shared memory and LWLock
 
 static HTAB *ShmemIndex = NULL; /* primary index hashtable for shmem */
 
+#ifdef __PGLITE__
+void
+pgl_shmem_reset(void)
+{
+	ShmemSegHdr = NULL;
+	ShmemBase = NULL;
+	ShmemEnd = NULL;
+	ShmemIndex = NULL;
+}
+#endif
+
 /* To get reliable results for NUMA inquiry we need to "touch pages" once */
 static bool firstNumaTouch = true;
 
