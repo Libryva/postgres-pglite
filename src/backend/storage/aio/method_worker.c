@@ -234,6 +234,12 @@ pgaio_worker_submission_queue_depth(void)
 static bool
 pgaio_worker_needs_synchronous_execution(PgAioHandle *ioh)
 {
+#ifdef __PGLITE__
+	extern volatile int is_pglite_active;
+
+	if (is_pglite_active)
+		return true;
+#endif
 	return
 		!IsUnderPostmaster
 		|| ioh->flags & PGAIO_HF_REFERENCES_LOCAL
