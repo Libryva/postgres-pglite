@@ -284,9 +284,19 @@ void pgl_sendConnData() {
     pgstat_report_connect(MyDatabaseId);
     {
         StringInfoData buf;
-        pq_beginmessage(&buf, 'K');
+        if (MyCancelKeyLength == 0)
+        {
+            int len = (MyProcPort == NULL || MyProcPort->proto >= PG_PROTOCOL(3, 2))
+                ? MAX_CANCEL_KEY_LENGTH : 4;
+            if (!pg_strong_random(MyCancelKey, len))
+                ereport(ERROR,
+                        (errcode(ERRCODE_INTERNAL_ERROR),
+                         errmsg("could not generate random cancel key")));
+            MyCancelKeyLength = len;
+        }
+        pq_beginmessage(&buf, PqMsg_BackendKeyData);
         pq_sendint32(&buf, (int32) MyProcPid);
-        pq_sendint32(&buf, (int32) MyCancelKey);
+        pq_sendbytes(&buf, (const char *) MyCancelKey, MyCancelKeyLength);
         pq_endmessage(&buf);
     }
 	ReadyForQuery(DestRemote);
