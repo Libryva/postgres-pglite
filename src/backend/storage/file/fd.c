@@ -276,6 +276,23 @@ static AllocateDesc *allocatedDescs = NULL;
  */
 static int	numExternalFDs = 0;
 
+#ifdef __PGLITE__
+void
+pgl_fd_reset(void)
+{
+	closeAllVfds();
+	VfdCache = NULL;
+	SizeVfdCache = 0;
+	nfile = 0;
+	have_xact_temporary_files = false;
+	temporary_files_size = 0;
+	numAllocatedDescs = 0;
+	maxAllocatedDescs = 0;
+	allocatedDescs = NULL;
+	numExternalFDs = 0;
+}
+#endif
+
 /*
  * Number of temporary files opened during the current session;
  * this is used in generation of tempfile names.

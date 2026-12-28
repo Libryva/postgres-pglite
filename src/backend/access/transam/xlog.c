@@ -634,6 +634,16 @@ static XLogwrtResult LogwrtResult = {0, 0};
  * Note: call Reserve/ReleaseExternalFD to track consumption of this FD.
  */
 static int	openLogFile = -1;
+
+#ifdef __PGLITE__
+void
+pgl_xlog_fd_reset(void)
+{
+	if (openLogFile >= 0)
+		close(openLogFile);
+	openLogFile = -1;
+}
+#endif
 static XLogSegNo openLogSegNo = 0;
 static TimeLineID openLogTLI = 0;
 
