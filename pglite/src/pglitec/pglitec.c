@@ -16,17 +16,52 @@
 
 #include <unistd.h>
 #include <stdio.h>
+#ifndef _WIN32
 #include <sys/shm.h>
+#include <pwd.h>
+#include <sys/socket.h>
+#endif
 #include <errno.h>
 #include <time.h>
-#include <pwd.h>
 #include <sys/types.h>
-#include <sys/socket.h>
 #include <sys/time.h>
 #include <setjmp.h>
 #include <stdarg.h>
 #include <fcntl.h>
 #include <string.h>
+#include <stdlib.h>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+typedef int uid_t;
+typedef int gid_t;
+typedef int key_t;
+#define IPC_CREAT 01000
+#define IPC_RMID 0
+#define IPC_SET 1
+#define IPC_STAT 2
+struct ipc_perm { key_t __key; };
+struct shmid_ds {
+    struct ipc_perm shm_perm;
+    size_t shm_segsz;
+    time_t shm_atime;
+    time_t shm_dtime;
+    time_t shm_ctime;
+    unsigned long shm_nattch;
+};
+struct passwd {
+    char *pw_name;
+    char *pw_passwd;
+    uid_t pw_uid;
+    gid_t pw_gid;
+    char *pw_gecos;
+    char *pw_dir;
+    char *pw_shell;
+};
+#define getpagesize() 4096
+#define sigjmp_buf jmp_buf
+#endif
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten/emscripten.h>
@@ -38,8 +73,10 @@
 volatile int is_pglite_active = 0;
 
 void EMSCRIPTEN_KEEPALIVE clear_setitimer(void) {
+#ifndef _WIN32
     struct itimerval zero = {{0, 0}, {0, 0}};
     setitimer(ITIMER_REAL, &zero, NULL);
+#endif
 }
 
 int pgl_setPGliteActive(int newValue) {
@@ -426,6 +463,7 @@ pgl_set_rw_cbs(pgl_read_t read_cb, pgl_write_t write_cb) {
 }
 
 int EMSCRIPTEN_KEEPALIVE pgl_fcntl(int __fd, int __cmd, ...) {
+#ifndef _WIN32
 	if (!is_pglite_active) {
 		va_list ap;
 		void *arg;
@@ -434,7 +472,8 @@ int EMSCRIPTEN_KEEPALIVE pgl_fcntl(int __fd, int __cmd, ...) {
 		va_end(ap);
 		return fcntl(__fd, __cmd, arg);
 	}
-	// dummy 
+#endif
+	// dummy
 	return 0;
 }
 
@@ -492,11 +531,83 @@ int EMSCRIPTEN_KEEPALIVE pgl_connect(int socket, const struct sockaddr *address,
 	return 0;
 }
 
+#ifndef _WIN32
 struct pollfd {
     int   fd;         /* file descriptor */
     short events;     /* requested events */
 	short revents;    /* returned events */
 };
+#endif
+
+/* ============ STATIC EXTENSION REGISTRY (all platforms) ============= */
+#define PGL_STATIC_EXT_MAX 16
+
+typedef struct PglStaticExt {
+    const char *name;
+    const char *const *symbol_names;
+    void *const *symbol_addrs;
+    int nsyms;
+} PglStaticExt;
+
+static PglStaticExt pgl_static_exts[PGL_STATIC_EXT_MAX];
+static int pgl_static_ext_count = 0;
+
+void
+pgl_register_static_ext(const char *name, const char *const *symbol_names,
+                        void *const *symbol_addrs, int nsyms) {
+    if (pgl_static_ext_count >= PGL_STATIC_EXT_MAX)
+        return;
+    pgl_static_exts[pgl_static_ext_count].name = name;
+    pgl_static_exts[pgl_static_ext_count].symbol_names = symbol_names;
+    pgl_static_exts[pgl_static_ext_count].symbol_addrs = symbol_addrs;
+    pgl_static_exts[pgl_static_ext_count].nsyms = nsyms;
+    pgl_static_ext_count++;
+}
+
+void *
+pgl_ext_dlopen(const char *file) {
+    const char *base = file;
+    const char *p;
+    int i;
+
+    for (p = file; *p; p++)
+        if (*p == '/' || *p == '\\')
+            base = p + 1;
+    for (i = 0; i < pgl_static_ext_count; i++) {
+        size_t n = strlen(pgl_static_exts[i].name);
+        if (strncmp(base, pgl_static_exts[i].name, n) == 0 &&
+            (base[n] == '\0' || base[n] == '.'))
+            return (void *) &pgl_static_exts[i];
+    }
+    return NULL;
+}
+
+static int
+pgl_ext_handle_index(void *handle) {
+    PglStaticExt *ext = (PglStaticExt *) handle;
+
+    if (ext >= pgl_static_exts && ext < pgl_static_exts + pgl_static_ext_count)
+        return (int) (ext - pgl_static_exts);
+    return -1;
+}
+
+void *
+pgl_ext_dlsym(void *handle, const char *symbol) {
+    int idx = pgl_ext_handle_index(handle);
+    int i;
+
+    if (idx < 0)
+        return NULL;
+    for (i = 0; i < pgl_static_exts[idx].nsyms; i++)
+        if (strcmp(pgl_static_exts[idx].symbol_names[i], symbol) == 0)
+            return pgl_static_exts[idx].symbol_addrs[i];
+    return NULL;
+}
+
+int
+pgl_ext_dlclose(void *handle) {
+    return pgl_ext_handle_index(handle) >= 0;
+}
 
 int EMSCRIPTEN_KEEPALIVE pgl_poll(struct pollfd fds[], ssize_t nfds, int timeout) {
 	if (!is_pglite_active) {
