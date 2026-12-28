@@ -1346,7 +1346,13 @@ extern int	fdatasync(int fildes);
  * If you change this, see also PG_PERL_TRY in plperl.h.
  */
 #ifdef WIN32
-#ifdef __MINGW64__
+#if defined(__PGLITE__)
+#include <setjmp.h>
+extern void pgl_siglongjmp(jmp_buf env, int val);
+#define sigjmp_buf jmp_buf
+#define sigsetjmp(x,y) setjmp(x)
+#define siglongjmp pgl_siglongjmp
+#elif defined(__MINGW64__)
 typedef intptr_t sigjmp_buf[5];
 #define sigsetjmp(x,y) __builtin_setjmp(x)
 #define siglongjmp __builtin_longjmp
