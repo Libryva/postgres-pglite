@@ -49,6 +49,10 @@
 #undef system
 #undef popen
 
+#ifdef __PGLITE__
+extern int system(const char *command);
+#endif
+
 int
 pgwin32_system(const char *command)
 {
