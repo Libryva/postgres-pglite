@@ -490,16 +490,27 @@ extern void pg_queue_signal(int signum);
 #define kill(pid,sig)	pgkill(pid,sig)
 extern int	pgkill(int pid, int sig);
 
+#ifdef __PGLITE__
+extern int WSAAPI connect(SOCKET s, const struct sockaddr *name, int namelen);
+extern int WSAAPI recv(SOCKET s, char *buf, int len, int flags);
+extern int WSAAPI send(SOCKET s, const char *buf, int len, int flags);
+extern int WSAAPI setsockopt(SOCKET s, int level, int optname, const char *optval, int optlen);
+extern int WSAAPI getsockopt(SOCKET s, int level, int optname, char *optval, int *optlen);
+extern int WSAAPI getsockname(SOCKET s, struct sockaddr *name, int *namelen);
+#endif
+
 /* In backend/port/win32/socket.c */
 #ifndef FRONTEND
 #define socket(af, type, protocol) pgwin32_socket(af, type, protocol)
 #define bind(s, addr, addrlen) pgwin32_bind(s, addr, addrlen)
 #define listen(s, backlog) pgwin32_listen(s, backlog)
 #define accept(s, addr, addrlen) pgwin32_accept(s, addr, addrlen)
-#define connect(s, name, namelen) pgwin32_connect(s, name, namelen)
 #define select(n, r, w, e, timeout) pgwin32_select(n, r, w, e, timeout)
+#ifndef __PGLITE__
+#define connect(s, name, namelen) pgwin32_connect(s, name, namelen)
 #define recv(s, buf, len, flags) pgwin32_recv(s, buf, len, flags)
 #define send(s, buf, len, flags) pgwin32_send(s, buf, len, flags)
+#endif
 
 extern SOCKET pgwin32_socket(int af, int type, int protocol);
 extern int	pgwin32_bind(SOCKET s, struct sockaddr *addr, int addrlen);
