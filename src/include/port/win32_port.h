@@ -445,7 +445,15 @@ extern int	_pglstat64(const char *name, struct stat *buf);
 #define iswgraph_l _iswgraph_l
 #define isprint_l _isprint_l
 #define iswprint_l _iswprint_l
+#if defined(__MINGW32__) && !defined(_UCRT)
+#ifdef _PUNCT
+#define ispunct_l(c, loc) _isctype_l((c), _PUNCT, (loc))
+#else
+#define ispunct_l(c, loc) _isctype_l((c), 0x0010, (loc))
+#endif
+#else
 #define ispunct_l _ispunct_l
+#endif
 #define iswpunct_l _iswpunct_l
 #define isspace_l _isspace_l
 #define iswspace_l _iswspace_l
