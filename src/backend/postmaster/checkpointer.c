@@ -1009,7 +1009,11 @@ RequestCheckpoint(int flags)
 	/*
 	 * If in a standalone backend, just do it ourselves.
 	 */
-#ifndef __PGLITE__	
+#ifdef __PGLITE__
+	extern volatile int is_pglite_active;
+
+	if (is_pglite_active || !IsPostmasterEnvironment)
+#else
 	if (!IsPostmasterEnvironment)
 #endif
 	{
